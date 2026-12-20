@@ -1,0 +1,9 @@
+# Azure Event Hubs speaks the Kafka protocol on port 9093 with SASL/TLS.
+spring:
+  kafka:
+    admin:
+      auto-create: false
+    properties:
+      "[security.protocol]": SASL_SSL
+      "[sasl.mechanism]": PLAIN
+      "[sasl.jaas.config]": org.apache.kafka.common.security.plain.PlainLoginModule required username="$ConnectionString" password="${EVENTHUBS_CONNECTION_STRING}";

@@ -1,0 +1,64 @@
+spring:
+  application:
+    name: chamacore
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/chamacore}
+    username: ${DATABASE_USER:chamacore}
+    password: ${DATABASE_PASSWORD:chamacore}
+    hikari:
+      maximum-pool-size: 10
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+    consumer:
+      group-id: chamacore-notifications
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:8180/realms/chamacore}
+          audiences: ${OIDC_AUDIENCE:chamacore}
+
+server:
+  port: 8080
+  # Tomcat takes the client address from X-Forwarded-For, reading from the right and
+  # skipping only private-range proxies (Azure Container Apps ingress), so a caller
+  # cannot spoof a Safaricom address for the M-Pesa check by sending the header.
+  forward-headers-strategy: native
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  server:
+    port: 8081
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+chamacore:
+  mpesa:
+    shortcode: ${MPESA_SHORTCODE:600000}
+    callback-token: ${MPESA_CALLBACK_TOKEN:}
+    # Safaricom's published Daraja callback addresses.
+    allowed-cidrs: ${MPESA_ALLOWED_CIDRS:196.201.214.200/32,196.201.214.206/32,196.201.213.114/32,196.201.214.207/32,196.201.214.208/32,196.201.213.44/32,196.201.212.127/32,196.201.212.138/32,196.201.212.129/32,196.201.212.136/32,196.201.212.74/32,196.201.212.69/32}
+  events:
+    topic: ${EVENTS_TOPIC:chama.events}
