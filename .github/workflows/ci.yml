@@ -66,4 +66,4 @@ jobs:
         if: failure()
         run: docker compose --profile full logs
       - if: always()
-        run: docker compose --profile full down -v
+        run: docker compose --profile full down -v || true
