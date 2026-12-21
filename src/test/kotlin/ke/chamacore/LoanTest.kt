@@ -14,7 +14,7 @@ class LoanTest : IntegrationTest() {
         postJson("/api/groups/${c.id}/loans/$loan/disbursement", who, "", key)
 
     @Test
-    fun `full loan life: limit, two approvals, disbursement, repayment`() {
+    fun `full loan life - limit, two approvals, disbursement, repayment`() {
         val c = newGroup(multiple = "3")
         contribute(c, "kamau", "1000")
 
@@ -67,7 +67,7 @@ class LoanTest : IntegrationTest() {
     }
 
     @Test
-    fun `members see only their own loans; officials see all`() {
+    fun `members see only their own loans, officials see all`() {
         val c = newGroup()
         contribute(c, "kamau", "1000")
         contribute(c, "njeri", "1000")

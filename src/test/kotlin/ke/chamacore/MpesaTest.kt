@@ -62,7 +62,7 @@ class MpesaTest : IntegrationTest() {
     }
 
     @Test
-    fun `money is never lost: unknown members go to suspense, unknown groups are kept as receipts`() {
+    fun `money is never lost - unknown members go to suspense, unknown groups are kept as receipts`() {
         val c = newGroup()
         callback("confirmation", "${c.code}.99", amount = "300").andExpect { status { isOk() } }
         callback("confirmation", "${c.code}", amount = "200").andExpect { status { isOk() } }
