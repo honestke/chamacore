@@ -51,12 +51,12 @@ jobs:
     name: Container starts and refuses unauthenticated access
     runs-on: ubuntu-latest
     needs: test
+    env:
+      OIDC_ISSUER_URI: https://issuer.invalid/realms/chamacore
+      MPESA_CALLBACK_TOKEN: ci-token-0123456789abcdef0123456789
     steps:
       - uses: actions/checkout@v6
       - name: Start PostgreSQL, Kafka and the app
-        env:
-          OIDC_ISSUER_URI: https://issuer.invalid/realms/chamacore
-          MPESA_CALLBACK_TOKEN: ci-token-0123456789abcdef0123456789
         run: docker compose --profile full up --build -d --wait || (docker compose --profile full logs && exit 1)
       - name: Smoke test
         run: ./scripts/smoke.sh
