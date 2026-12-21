@@ -91,6 +91,9 @@ private fun Group.view() = GroupView(id, name, accountCode, Money.toKes(contribu
 
 private fun Loan.view() = LoanView(id, memberId, Money.toKes(principalCents), Money.toKes(interestCents), termMonths, purpose, status.name)
 
+/** The caller's identity; a token without a subject cannot act on any group. */
+private val Jwt.user: String get() = subject?.takeIf { it.isNotBlank() } ?: throw Forbidden("token has no subject")
+
 private fun idempotencyKey(key: String): String {
     require(key.length in 8..100 && key.all { it.isLetterOrDigit() || it in "-_:." }) { "Idempotency-Key must be 8-100 letters, digits or -_:." }
     return key
@@ -109,25 +112,25 @@ class GroupApi(
     @ResponseStatus(HttpStatus.CREATED)
     fun create(@AuthenticationPrincipal jwt: Jwt, @Valid @RequestBody r: CreateGroupRequest): GroupView {
         val input = NewGroup(r.name, r.accountCode, Money.toCents(r.contributionAmount!!), r.interestRateBps, r.maxLoanMultiple!!, r.chairName, r.chairPhone)
-        return groups.create(input, jwt.subject).first.view()
+        return groups.create(input, jwt.user).first.view()
     }
 
     @GetMapping("/{groupId}")
     fun get(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID): GroupView {
-        access.member(groupId, jwt.subject)
+        access.member(groupId, jwt.user)
         return groups.group(groupId).view()
     }
 
     @GetMapping("/{groupId}/members")
     fun members(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID): List<MemberView> {
-        val me = access.member(groupId, jwt.subject)
+        val me = access.member(groupId, jwt.user)
         return groups.members(groupId).map { MemberView(it.id, it.memberNo, it.name, it.role, it.active, if (me.role.official) it.phone else null) }
     }
 
     @PostMapping("/{groupId}/members")
     @ResponseStatus(HttpStatus.CREATED)
     fun addMember(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID, @Valid @RequestBody r: AddMemberRequest): MemberView {
-        val actor = access.member(groupId, jwt.subject)
+        val actor = access.member(groupId, jwt.user)
         val m = groups.addMember(groupId, actor, NewMember(r.subject, r.name, r.phone, r.role!!))
         return MemberView(m.id, m.memberNo, m.name, m.role, m.active, m.phone)
     }
@@ -140,14 +143,14 @@ class GroupApi(
         @RequestHeader("Idempotency-Key") key: String,
         @Valid @RequestBody r: MoneyRequest,
     ): EntryView {
-        val actor = access.member(groupId, jwt.subject)
+        val actor = access.member(groupId, jwt.user)
         val posted = payments.recordContribution(groupId, actor, r.memberId!!, Money.toCents(r.amount!!), r.reference, idempotencyKey(key))
         return EntryView(posted.entryId, posted.duplicate)
     }
 
     @GetMapping("/{groupId}/members/{memberId}/statement")
     fun statement(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID, @PathVariable memberId: UUID): StatementView {
-        val me = access.member(groupId, jwt.subject)
+        val me = access.member(groupId, jwt.user)
         if (me.id != memberId && !me.role.official) throw Forbidden("members can only see their own statement")
         val m = groups.member(groupId, memberId)
         val codes = listOf(Accounts.savings(m.memberNo), Accounts.loan(m.memberNo))
@@ -161,13 +164,13 @@ class GroupApi(
 
     @GetMapping("/{groupId}/balances")
     fun balances(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID): List<AccountBalance> {
-        Access.requireOfficial(access.member(groupId, jwt.subject))
+        Access.requireOfficial(access.member(groupId, jwt.user))
         return ledger.trialBalance(groupId)
     }
 
     @GetMapping("/{groupId}/audit")
     fun audit(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID): List<AuditRecord> {
-        Access.requireRole(access.member(groupId, jwt.subject), Role.CHAIR)
+        Access.requireRole(access.member(groupId, jwt.user), Role.CHAIR)
         return audit.forGroup(groupId)
     }
 
@@ -175,14 +178,14 @@ class GroupApi(
 
     @GetMapping("/{groupId}/loans")
     fun loans(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID): List<LoanView> {
-        val me = access.member(groupId, jwt.subject)
+        val me = access.member(groupId, jwt.user)
         return payments.loans(groupId).filter { me.role.official || it.memberId == me.id }.map { it.view() }
     }
 
     @PostMapping("/{groupId}/loans")
     @ResponseStatus(HttpStatus.CREATED)
     fun requestLoan(@AuthenticationPrincipal jwt: Jwt, @PathVariable groupId: UUID, @Valid @RequestBody r: LoanRequest): LoanView {
-        val me = access.member(groupId, jwt.subject)
+        val me = access.member(groupId, jwt.user)
         return payments.requestLoan(groupId, me, Money.toCents(r.amount!!), r.termMonths, r.purpose).view()
     }
 
@@ -192,7 +195,7 @@ class GroupApi(
         @PathVariable groupId: UUID,
         @PathVariable loanId: UUID,
         @Valid @RequestBody r: DecisionRequest,
-    ): LoanView = payments.decide(groupId, loanId, access.member(groupId, jwt.subject), r.decision!!).view()
+    ): LoanView = payments.decide(groupId, loanId, access.member(groupId, jwt.user), r.decision!!).view()
 
     @PostMapping("/{groupId}/loans/{loanId}/disbursement")
     fun disburse(
@@ -200,7 +203,7 @@ class GroupApi(
         @PathVariable groupId: UUID,
         @PathVariable loanId: UUID,
         @RequestHeader("Idempotency-Key") key: String,
-    ): LoanView = payments.disburse(groupId, loanId, access.member(groupId, jwt.subject), idempotencyKey(key)).view()
+    ): LoanView = payments.disburse(groupId, loanId, access.member(groupId, jwt.user), idempotencyKey(key)).view()
 
     @PostMapping("/{groupId}/repayments")
     @ResponseStatus(HttpStatus.CREATED)
@@ -210,7 +213,7 @@ class GroupApi(
         @RequestHeader("Idempotency-Key") key: String,
         @Valid @RequestBody r: MoneyRequest,
     ): EntryView {
-        val actor = access.member(groupId, jwt.subject)
+        val actor = access.member(groupId, jwt.user)
         val posted = payments.recordRepayment(groupId, actor, r.memberId!!, Money.toCents(r.amount!!), r.reference, idempotencyKey(key))
         return EntryView(posted.entryId, posted.duplicate)
     }

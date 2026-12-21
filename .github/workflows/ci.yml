@@ -67,19 +67,3 @@ jobs:
         run: docker compose --profile full logs
       - if: always()
         run: docker compose --profile full down -v
-
-  dependencies:
-    name: Report dependencies to GitHub (Dependabot alerts)
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/dependency-submission@v6
-        with:
-          gradle-version: 9.9.4
